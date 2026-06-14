@@ -2,7 +2,6 @@
 import { useRef, useState, useCallback } from 'react'
 import Image from 'next/image'
 import { motion, useInView } from 'framer-motion'
-import Masonry from 'react-masonry-css'
 import Lightbox from 'yet-another-react-lightbox'
 import 'yet-another-react-lightbox/styles.css'
 import useEmblaCarousel from 'embla-carousel-react'
@@ -55,7 +54,7 @@ function HorizontalStrip({
   )
 }
 
-// ─── Masonry grid — focus hover (hovered pops, others dim) ───────────────────
+// ─── Masonry grid — CSS columns (SSR-stable) + per-item whileInView ──────────
 function MasonryGrid({
   images,
   onOpen,
@@ -68,55 +67,65 @@ function MasonryGrid({
   const [hovered, setHovered] = useState<number | null>(null)
 
   return (
-    <Masonry
-      breakpointCols={{ default: 3, 1024: 2, 640: 1 }}
-      className="flex gap-3"
-      columnClassName="flex flex-col gap-3"
-    >
+    // CSS columns: stable between SSR and client, no hydration mismatch
+    <div className="columns-1 md:columns-2 lg:columns-3 gap-3">
       {images.map((src, i) => {
         const isHovered = hovered === i
         const isDimmed = hovered !== null && !isHovered
 
         return (
-          <div
+          // motion.div: entrance animation per item
+          <motion.div
             key={src}
-            className="relative overflow-hidden cursor-pointer"
-            style={{
-              transition: 'transform 0.6s ease-out, filter 0.6s ease-out, opacity 0.6s ease-out, z-index 0s',
-              transform: isHovered ? 'scale(1.05)' : 'scale(1)',
-              filter: isDimmed ? 'saturate(50%)' : 'saturate(100%)',
-              opacity: isDimmed ? 0.4 : 1,
-              zIndex: isHovered ? 10 : 1,
-              position: 'relative',
+            className="break-inside-avoid mb-3 relative cursor-pointer"
+            initial={{ opacity: 0, y: 28 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-60px' }}
+            transition={{
+              delay: Math.min(i * 0.05, 0.45),
+              duration: 0.6,
+              ease: [0.22, 1, 0.36, 1],
             }}
             onMouseEnter={() => setHovered(i)}
             onMouseLeave={() => setHovered(null)}
             onClick={() => onOpen(offset + i)}
             data-cursor
           >
-            <Image
-              src={src}
-              alt={`Work ${offset + i + 1}`}
-              width={800}
-              height={600}
-              className="w-full h-auto object-cover block"
-              loading="lazy"
-            />
-            {/* Number — top-left, white with text shadow */}
-            <span
-              className="absolute top-3 left-3 font-fraunces text-cream text-xs tracking-widest pointer-events-none transition-all duration-300"
+            {/* Inner div: hover scale + dim (separate from FM opacity) */}
+            <div
+              className="overflow-hidden"
               style={{
-                textShadow: '0 1px 4px rgba(0,0,0,0.5)',
+                transform: isHovered ? 'scale(1.05)' : 'scale(1)',
+                filter: isDimmed ? 'saturate(50%) brightness(0.85)' : 'none',
+                opacity: isDimmed ? 0.4 : 1,
+                transition: 'transform 0.6s ease-out, filter 0.6s ease-out, opacity 0.6s ease-out',
+              }}
+            >
+              <Image
+                src={src}
+                alt={`Work ${offset + i + 1}`}
+                width={800}
+                height={600}
+                className="w-full h-auto object-cover block"
+                loading="lazy"
+              />
+            </div>
+            {/* Number overlay — outside overflow-hidden so it's not clipped */}
+            <span
+              className="absolute top-3 left-3 font-fraunces text-cream text-xs tracking-widest pointer-events-none"
+              style={{
+                textShadow: '0 1px 4px rgba(0,0,0,0.6)',
                 opacity: isHovered ? 1 : 0,
                 transform: isHovered ? 'translateY(0)' : 'translateY(-4px)',
+                transition: 'opacity 0.3s, transform 0.3s',
               }}
             >
               {String(offset + i + 1).padStart(2, '0')}
             </span>
-          </div>
+          </motion.div>
         )
       })}
-    </Masonry>
+    </div>
   )
 }
 
